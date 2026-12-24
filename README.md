@@ -73,21 +73,9 @@ npm install
 npm run dev
 ```
 
-## 🔑 Login Credentials
+## 🔑 Login
 
-### Admin:
-
-- **Username**: `admin`
-- **Password**: `parta2025`
-
-### Mahasiswa:
-
-Daftar terlebih dahulu melalui halaman registrasi dengan:
-
-- Nama lengkap
-- NIM (8 digit)
-- Email
-- Password (minimal 6 karakter)
+Akun admin dan mahasiswa dibuat melalui seeder/registrasi aplikasi. Kredensial sengaja tidak dicantumkan di repo ini — silakan minta akses demo ke pemilik proyek.
 
 ## 📱 Akses Aplikasi
 
