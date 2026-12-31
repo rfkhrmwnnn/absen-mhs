@@ -1,25 +1,24 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, onScopeDispose } from 'vue'
 
 export const useThemeStore = defineStore('theme', () => {
-  const isDark = ref(false)
-
-  // Check localStorage on init
-  const savedTheme = localStorage.getItem('theme')
-  if (savedTheme) {
-    isDark.value = savedTheme === 'dark'
-  } else {
-    // Check system preference
-    isDark.value = window.matchMedia('(prefers-color-scheme: dark)').matches
+  const root = document.documentElement
+  const isDark = ref(root.classList.contains('dark'))
+  function apply(dark) {
+    isDark.value = dark
+    root.classList.toggle('dark', dark)
+    root.style.colorScheme = dark ? 'dark' : 'light'
   }
-
   function toggleTheme() {
-    isDark.value = !isDark.value
-    localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
+    apply(!isDark.value)
+    try {
+      localStorage.setItem('theme', isDark.value ? 'dark' : 'light')
+    } catch {}
   }
-
-  return {
-    isDark,
-    toggleTheme,
+  function sync(event) {
+    if (event.key === 'theme') apply(event.newValue === 'dark')
   }
+  window.addEventListener('storage', sync)
+  onScopeDispose(() => window.removeEventListener('storage', sync))
+  return { isDark, toggleTheme }
 })

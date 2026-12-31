@@ -24,6 +24,9 @@ const routes = [
     meta: { requiresAuth: true, role: 'admin' },
     children: [
       {
+        path: '', component: () => import('../components/Overview.vue'),
+      },
+      {
         path: 'students',
         name: 'AdminStudents',
         component: () => import('../views/admin/Students.vue'),
@@ -51,6 +54,12 @@ const routes = [
     component: () => import('../views/student/Dashboard.vue'),
     meta: { requiresAuth: true, role: 'student' },
     children: [
+      {
+        path: '', redirect: '/student/scan',
+      },
+      {
+        path: 'history', component: () => import('../components/History.vue'),
+      },
       {
         path: 'scan',
         name: 'StudentScan',

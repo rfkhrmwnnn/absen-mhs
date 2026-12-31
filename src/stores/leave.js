@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, onScopeDispose } from 'vue'
 
 export const useLeaveStore = defineStore('leave', () => {
   const leaveRequests = ref([])
@@ -14,6 +14,13 @@ export const useLeaveStore = defineStore('leave', () => {
   }
 
   loadFromStorage()
+  function sync(event) {
+    if (!event.key || event.key === 'leaveRequests') {
+      leaveRequests.value = JSON.parse(localStorage.getItem('leaveRequests') || '[]')
+    }
+  }
+  window.addEventListener('storage', sync)
+  onScopeDispose(() => window.removeEventListener('storage', sync))
 
   function submitLeaveRequest(leaveData) {
     try {
@@ -36,7 +43,7 @@ export const useLeaveStore = defineStore('leave', () => {
           throw new Error('Data tidak tersimpan ke localStorage')
         }
         
-        console.log('Leave request saved successfully:', newLeave)
+
       } catch (storageErr) {
         console.error('localStorage error:', storageErr)
         throw new Error('Gagal menyimpan data. Pastikan browser Anda mengizinkan penyimpanan data.')

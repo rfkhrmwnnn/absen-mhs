@@ -10,7 +10,7 @@
     <!-- Sidebar -->
     <aside 
       :class="[
-        'fixed left-0 top-0 h-screen w-64 glass border-r border-gray-200 dark:border-gray-700 z-50 transition-transform duration-300',
+        'fixed left-0 top-0 h-screen overflow-y-auto w-64 glass border-r border-gray-200 dark:border-gray-700 z-50 transition-transform duration-300',
         mobileMenuOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
       ]"
     >
@@ -50,6 +50,14 @@
             <span class="font-semibold">Scan Absensi</span>
           </router-link>
 
+          <router-link to="/student/history" @click="mobileMenuOpen = false"
+            class="flex items-center gap-3 px-4 py-3 rounded-lg"
+            :class="$route.path === '/student/history' ? 'bg-primary-500 text-white' : 'hover:bg-gray-200 dark:hover:bg-gray-700'">
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M3 3v18h18M8 17V9m5 8V5m5 12v-6"/>
+            </svg>
+            <span>Riwayat</span>
+          </router-link>
           <router-link
             to="/student/profile"
             @click="mobileMenuOpen = false"
@@ -134,13 +142,15 @@
     </header>
 
     <!-- Main Content -->
-    <main class="lg:ml-64 pt-16 lg:pt-0 p-4 sm:p-6 lg:p-8">
+    <main class="lg:ml-64 pt-20 sm:pt-20 lg:pt-6 p-4 sm:p-6 lg:p-8">
+      <Notifications />
       <router-view />
     </main>
   </div>
 </template>
 
 <script setup>
+import Notifications from '../../components/Notifications.vue'
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'

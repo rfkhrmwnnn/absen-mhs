@@ -2,12 +2,12 @@
   <div class="animate-fade-in">
     <div class="mb-8">
       <h1 class="text-3xl font-bold text-gray-800 dark:text-gray-100 mb-2">Buat QR Code Absensi</h1>
-      <p class="text-gray-600 dark:text-gray-400">Generate QR Code untuk sesi absensi</p>
+      <p class="text-gray-600 dark:text-gray-400">Buka pratinjau selama sesi berlangsung agar kode berganti otomatis setiap 60 detik.</p>
     </div>
 
-    <div class="grid lg:grid-cols-2 gap-8">
+    <div class="grid lg:grid-cols-2 gap-4 sm:p-8">
       <!-- Form Section -->
-      <div class="glass rounded-xl p-8">
+      <div class="glass rounded-xl p-4 sm:p-8">
         <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">Informasi Absensi</h2>
         
         <form @submit.prevent="generateQR" class="space-y-5">
@@ -82,12 +82,13 @@
       </div>
 
       <!-- QR Code Display -->
-      <div class="glass rounded-xl p-8">
-        <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">QR Code Preview</h2>
+      <div class="glass rounded-xl p-4 sm:p-8">
+        <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">Pratinjau QR</h2>
         
+        <p v-if="error" role="alert" class="text-red-600">{{ error }}</p>
         <div v-if="currentQR" class="text-center">
-          <div class="bg-white p-6 rounded-xl inline-block mb-6">
-            <canvas ref="qrCanvas" class="mx-auto"></canvas>
+          <div v-if="remaining" class="bg-white p-2 rounded-xl inline-block mb-3 max-w-full">
+            <canvas ref="qrCanvas" class="mx-auto max-w-full !h-auto"></canvas>
           </div>
           
           <div class="bg-gradient-to-r from-primary-50 to-purple-50 dark:from-gray-800 dark:to-gray-700 rounded-xl p-6 mb-6">
@@ -98,22 +99,22 @@
               <p v-if="currentQR.description"><strong>Keterangan:</strong> {{ currentQR.description }}</p>
             </div>
             
-            <!-- Manual Code Display -->
-            <div class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-600">
+            <p v-if="!remaining" class="mt-3">Status sesi · {{ sessionState(currentQR, now) }}</p>
+            <div v-if="remaining" class="mt-4 pt-4 border-t border-gray-200 dark:border-gray-600">
               <p class="text-xs text-gray-500 dark:text-gray-400 mb-2">Kode Manual (untuk input manual):</p>
               <div class="bg-white dark:bg-gray-900 rounded-lg p-4 text-center">
                 <p class="text-3xl font-bold text-primary-600 dark:text-primary-400 tracking-widest font-mono">
                   {{ currentQR.manualCode }}
                 </p>
                 <p class="text-xs text-gray-500 dark:text-gray-400 mt-2">
-                  Mahasiswa bisa input kode ini jika scan QR tidak berfungsi
+                  Kode berlaku {{ remaining }} detik lagi, termasuk gambar unduhan.
                 </p>
               </div>
             </div>
           </div>
 
-          <div class="flex space-x-4">
-            <button @click="downloadQR" class="flex-1 btn-primary">
+          <div class="flex flex-wrap gap-2">
+            <button v-if="remaining" @click="downloadQR" class="flex-1 btn-primary">
               <svg class="w-5 h-5 inline-block mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
               </svg>
@@ -138,14 +139,14 @@
     </div>
 
     <!-- Active QR Codes List -->
-    <div class="mt-8 glass rounded-xl p-8">
-      <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">QR Code Aktif</h2>
+    <div class="mt-8 glass rounded-xl p-4 sm:p-8">
+      <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">Sesi aktif dan terjadwal</h2>
       
       <div v-if="activeQRCodes.length > 0" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
         <div v-for="qr in activeQRCodes" :key="qr.id" class="bg-gradient-to-br from-primary-50 to-purple-50 dark:from-gray-800 dark:to-gray-700 rounded-xl p-6 card-hover">
           <div class="flex items-start justify-between mb-4">
             <h3 class="font-bold text-lg text-gray-800 dark:text-gray-100">{{ qr.subject }}</h3>
-            <span class="px-3 py-1 bg-green-500 text-white text-xs font-semibold rounded-full">Aktif</span>
+            <span class="px-3 py-1 bg-green-500 text-white text-xs font-semibold rounded-full">{{ sessionState(qr, now) }}</span>
           </div>
           <div class="space-y-2 text-sm text-gray-600 dark:text-gray-400 mb-4">
             <p><strong>Tanggal:</strong> {{ formatDate(qr.date) }}</p>
@@ -165,105 +166,73 @@
 </template>
 
 <script setup>
-import { ref, computed, nextTick } from 'vue'
-import { useAttendanceStore } from '../../stores/attendance'
+import {ref, computed, watch, onUnmounted} from 'vue'
+import {useAttendanceStore, localDate, sessionState} from '../../stores/attendance'
 import QRCode from 'qrcode'
 
-const attendanceStore = useAttendanceStore()
-
-const formData = ref({
-  subject: '',
-  date: new Date().toISOString().split('T')[0],
-  startTime: '',
-  endTime: '',
-  description: ''
+const store = useAttendanceStore()
+const blank = () => ({subject:'', date:localDate(), startTime:'', endTime:'', description:''})
+const formData = ref(blank())
+const now = ref(Date.now())
+const selected = ref(null)
+const error = ref('')
+const qrCanvas = ref(null)
+const currentQR = computed(() => store.qrCodes.find(q => q.id === selected.value))
+const activeQRCodes = computed(() => store.qrCodes.filter(q =>
+  ['berlangsung','terjadwal'].includes(sessionState(q,now.value))))
+const remaining = computed(() => {
+  const q = currentQR.value
+  if (sessionState(q, now.value) !== 'berlangsung' || !q.token) return 0
+  return Math.max(0, Math.ceil((q.expiresAt - now.value)/1000))
 })
 
-const currentQR = ref(null)
-const qrCanvas = ref(null)
-
-const activeQRCodes = computed(() => attendanceStore.getActiveQRCodes())
-
-const generateQR = async () => {
-  // Validate time range
-  if (!formData.value.startTime || !formData.value.endTime) {
-    alert('Waktu mulai dan selesai harus diisi!')
-    return
-  }
-  
-  const [startHour, startMinute] = formData.value.startTime.split(':').map(Number)
-  const [endHour, endMinute] = formData.value.endTime.split(':').map(Number)
-  const startMinutes = startHour * 60 + startMinute
-  const endMinutes = endHour * 60 + endMinute
-  
-  if (endMinutes <= startMinutes) {
-    alert('Waktu selesai harus lebih besar dari waktu mulai!\n\nContoh yang benar:\nMulai: 08:00\nSelesai: 10:00')
-    return
-  }
-  
-  const qrData = attendanceStore.createQRCode(formData.value)
-  currentQR.value = qrData
-  
-  await nextTick()
-  await drawQRCode(qrData)
-  
-  // Reset form
-  formData.value = {
-    subject: '',
-    date: new Date().toISOString().split('T')[0],
-    startTime: '',
-    endTime: '',
-    description: ''
+async function tick() {
+  now.value = Date.now()
+  const q = currentQR.value
+  if (sessionState(q, now.value) === 'berlangsung' && !remaining.value) {
+    try {
+      await store.refreshCode(q.id)
+      error.value = ''
+    } catch { error.value = 'Gagal memperbarui kode. Periksa penyimpanan browser.' }
   }
 }
+const timer = setInterval(tick,1000)
+onUnmounted(() => clearInterval(timer))
 
-const drawQRCode = async (qrData) => {
-  if (!qrCanvas.value) return
-  
-  const qrString = JSON.stringify({
-    id: qrData.id,
-    subject: qrData.subject,
-    date: qrData.date
-  })
-  
-  await QRCode.toCanvas(qrCanvas.value, qrString, {
-    width: 300,
-    margin: 2,
-    color: {
-      dark: '#000000',
-      light: '#FFFFFF'
-    }
-  })
+watch([qrCanvas, () => currentQR.value?.token], async ([canvas,token]) => {
+  if (!canvas || !token) return
+  try {
+    await QRCode.toCanvas(canvas,JSON.stringify({id:selected.value,token}),{width:300,margin:4})
+  } catch { error.value = 'Gagal menampilkan QR. Gunakan kode manual.' }
+}, {flush:'post'})
+
+function viewQR(q) {
+  selected.value = q.id
+  error.value = ''
+  tick()
 }
 
-const viewQR = async (qr) => {
-  currentQR.value = qr
-  await nextTick()
-  await drawQRCode(qr)
+async function generateQR() {
+  try {
+    viewQR(await store.createQRCode(formData.value))
+    formData.value = blank()
+  } catch (e) {error.value = e.message}
 }
 
-const downloadQR = () => {
-  if (!qrCanvas.value) return
-  
+function downloadQR(){
+  if (!qrCanvas.value || Date.now() >= currentQR.value.expiresAt) return
   const link = document.createElement('a')
-  link.download = `QR-${currentQR.value.subject}-${currentQR.value.date}.png`
+  link.download = 'QR-'+selected.value+'.png'
   link.href = qrCanvas.value.toDataURL()
   link.click()
 }
 
-const deactivateQR = () => {
-  if (currentQR.value) {
-    attendanceStore.deactivateQRCode(currentQR.value.id)
-    currentQR.value = null
-  }
+async function deactivateQR(){
+  try {
+    await store.deactivateQRCode(selected.value)
+    selected.value = null
+  } catch {error.value = 'Gagal menonaktifkan sesi.'}
 }
 
-const formatDate = (dateString) => {
-  const date = new Date(dateString)
-  return date.toLocaleDateString('id-ID', { 
-    year: 'numeric', 
-    month: 'long', 
-    day: 'numeric' 
-  })
-}
+const formatDate = date => new Date(date+'T00:00').toLocaleDateString('id-ID',{dateStyle:'long'})
 </script>

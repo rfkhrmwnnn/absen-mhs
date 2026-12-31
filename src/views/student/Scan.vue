@@ -57,11 +57,11 @@
 
     <div class="grid lg:grid-cols-2 gap-6 sm:gap-8">
       <!-- QR Scanner -->
-      <div class="glass rounded-xl p-8">
+      <div class="glass rounded-xl p-4 sm:p-8">
         <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">Scanner QR Code</h2>
         
         <!-- Success Message -->
-        <div v-if="successMessage" class="bg-green-100 dark:bg-green-900/30 border border-green-400 dark:border-green-700 text-green-700 dark:text-green-400 px-4 py-3 rounded-lg mb-6 animate-fade-in">
+        <div role="status" v-if="successMessage" class="bg-green-100 dark:bg-green-900/30 border border-green-400 dark:border-green-700 text-green-700 dark:text-green-400 px-4 py-3 rounded-lg mb-6 animate-fade-in">
           <div class="flex items-center">
             <svg class="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" />
@@ -71,7 +71,7 @@
         </div>
 
         <!-- Error Message -->
-        <div v-if="errorMessage" class="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg mb-6 animate-fade-in">
+        <div role="alert" v-if="errorMessage" class="bg-red-100 dark:bg-red-900/30 border border-red-400 dark:border-red-700 text-red-700 dark:text-red-400 px-4 py-3 rounded-lg mb-6 animate-fade-in">
           <div class="flex items-center">
             <svg class="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
               <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clip-rule="evenodd" />
@@ -117,7 +117,7 @@
           <p class="text-xs text-gray-500 dark:text-gray-500 mb-3 text-center">
             Jika scan QR tidak berfungsi, tanyakan kode 6 digit kepada dosen/admin
           </p>
-          <div class="flex space-x-2">
+          <div class="flex flex-col sm:flex-row gap-2">
             <input
               v-model="manualCode"
               type="text"
@@ -125,8 +125,8 @@
               pattern="[0-9]*"
               maxlength="6"
               placeholder="Contoh: 123456"
-              class="input-field flex-1 text-center text-2xl font-mono tracking-widest"
-              @keypress="(e) => { if (!/[0-9]/.test(e.key)) e.preventDefault() }"
+              class="input-field min-w-0 sm:flex-1 text-center text-2xl font-mono tracking-widest"
+              @keyup.enter="submitManualCode" @keypress="(e) => { if (!/[0-9]/.test(e.key)) e.preventDefault() }"
             />
             <button @click="submitManualCode" class="btn-primary px-6">
               <svg class="w-5 h-5 inline-block mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -139,7 +139,7 @@
       </div>
 
       <!-- Recent Attendance -->
-      <div class="glass rounded-xl p-8">
+      <div class="glass rounded-xl p-4 sm:p-8">
         <h2 class="text-xl font-bold text-gray-800 dark:text-gray-100 mb-6">Riwayat Absensi Terbaru</h2>
         
         <div v-if="recentAttendances.length > 0" class="space-y-4">
@@ -185,7 +185,7 @@ const myAttendances = computed(() =>
 )
 
 const recentAttendances = computed(() => 
-  myAttendances.value.slice(0, 5).sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
+  myAttendances.value.slice().sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp)).slice(0, 5)
 )
 
 const monthlyAttendances = computed(() => {
@@ -223,7 +223,6 @@ const startScanning = async () => {
       throw new Error('Element QR reader tidak ditemukan. Silakan refresh halaman.')
     }
     
-    console.log('QR reader element found:', element)
     
     // Check if browser supports camera
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -233,13 +232,11 @@ const startScanning = async () => {
     
     // Request camera permission first
     try {
-      console.log('Requesting camera permission...')
       const stream = await navigator.mediaDevices.getUserMedia({ 
         video: { 
           facingMode: 'environment' // Prefer back camera on mobile
         } 
       })
-      console.log('Camera permission granted')
       // Stop the stream immediately, we just needed to check permission
       stream.getTracks().forEach(track => track.stop())
     } catch (permErr) {
@@ -257,11 +254,9 @@ const startScanning = async () => {
     }
     
     // Initialize Html5Qrcode
-    console.log('Initializing Html5Qrcode...')
     html5QrCode.value = new Html5Qrcode("qr-reader")
     
     // Get available cameras
-    console.log('Getting available cameras...')
     const devices = await Html5Qrcode.getCameras()
     
     if (!devices || devices.length === 0) {
@@ -269,7 +264,6 @@ const startScanning = async () => {
       throw new Error('Tidak ada kamera yang terdeteksi')
     }
     
-    console.log('Available cameras:', devices)
     
     // Try to find back camera, otherwise use first available
     let cameraId = devices[0].id
@@ -283,13 +277,10 @@ const startScanning = async () => {
     
     if (backCamera) {
       cameraId = backCamera.id
-      console.log('Using back camera:', backCamera.label)
     } else {
-      console.log('Using first available camera:', devices[0].label)
     }
     
     // Start scanning with the selected camera
-    console.log('Starting camera with ID:', cameraId)
     await html5QrCode.value.start(
       cameraId,
       {
@@ -298,7 +289,6 @@ const startScanning = async () => {
           // Make QR box responsive
           const minEdge = Math.min(viewfinderWidth, viewfinderHeight)
           const qrboxSize = Math.floor(minEdge * 0.7)
-          console.log('QR box size:', qrboxSize)
           return {
             width: qrboxSize,
             height: qrboxSize
@@ -310,7 +300,6 @@ const startScanning = async () => {
       onScanError
     )
     
-    console.log('Camera started successfully!')
     errorMessage.value = ''
   } catch (err) {
     console.error('Camera error:', err)
@@ -346,25 +335,25 @@ const onScanError = (err) => {
   // Ignore scan errors (happens frequently during scanning)
 }
 
-const processQRCode = (qrData) => {
+const processQRCode = async (qrData) => {
   try {
     const data = JSON.parse(qrData)
     
-    attendanceStore.recordAttendance(authStore.user.id, data.id)
+    const item = await attendanceStore.recordAttendance(authStore.user.id, data?.id, data?.token)
     
-    successMessage.value = `Absensi berhasil untuk ${data.subject}!`
+    successMessage.value = `Absensi berhasil untuk ${item.subject}!`
     errorMessage.value = ''
     
     setTimeout(() => {
       successMessage.value = ''
     }, 5000)
   } catch (err) {
-    errorMessage.value = err.message
+    errorMessage.value = err instanceof SyntaxError ? "QR tidak dikenali." : err.message
     successMessage.value = ''
   }
 }
 
-const submitManualCode = () => {
+const submitManualCode = async () => {
   errorMessage.value = ''
   successMessage.value = ''
   
@@ -387,10 +376,9 @@ const submitManualCode = () => {
   }
   
   try {
-    console.log('Submitting manual code:', code)
-    attendanceStore.recordAttendanceByCode(authStore.user.id, code)
+    const item = await attendanceStore.recordAttendanceByCode(authStore.user.id, code)
     
-    successMessage.value = `Absensi berhasil dengan kode ${code}!`
+    successMessage.value = `Absensi berhasil untuk ${item.subject}!`
     errorMessage.value = ''
     manualCode.value = ''
     
@@ -399,13 +387,13 @@ const submitManualCode = () => {
     }, 5000)
   } catch (err) {
     console.error('Manual code error:', err)
-    errorMessage.value = err.message
+    errorMessage.value = err instanceof SyntaxError ? "QR tidak dikenali." : err.message
     successMessage.value = ''
   }
 }
 
 const formatDate = (dateString) => {
-  const date = new Date(dateString)
+  const date = new Date(dateString + "T00:00")
   return date.toLocaleDateString('id-ID', { 
     year: 'numeric', 
     month: 'long', 

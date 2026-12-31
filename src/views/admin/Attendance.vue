@@ -404,7 +404,7 @@
 
 <script setup>
 import { ref, computed } from "vue";
-import { useAttendanceStore } from "../../stores/attendance";
+import { useAttendanceStore, localDate } from "../../stores/attendance";
 import { useAuthStore } from "../../stores/auth";
 import * as XLSX from "xlsx";
 
@@ -439,7 +439,7 @@ const filteredAttendances = computed(() => {
 });
 
 const todayAttendances = computed(() => {
-  const today = new Date().toISOString().split("T")[0];
+  const today = localDate();
   return allAttendances.value.filter((a) => a.date === today).length;
 });
 
@@ -502,7 +502,7 @@ const exportToExcel = () => {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "Absensi");
 
-  const fileName = `Rekap-Absensi-${new Date().toISOString().split("T")[0]}.xlsx`;
+  const fileName = `Rekap-Absensi-${localDate()}.xlsx`;
   XLSX.writeFile(wb, fileName);
 };
 </script>
