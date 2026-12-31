@@ -1,4 +1,4 @@
-# Website Absensi Mahasiswa
+# Absensi Mahasiswa v2.0.0
 
 Website absensi mahasiswa modern dengan fitur QR Code, built dengan **Vue 3 + Vite + Tailwind CSS**.
 
@@ -27,9 +27,26 @@ Website absensi mahasiswa modern dengan fitur QR Code, built dengan **Vue 3 + Vi
 - ✅ UI/UX modern dengan glassmorphism
 - ✅ Responsive design
 
+## Cara menggunakan v2.0.0
+
+1. Admin membuka **Ringkasan** untuk melihat jumlah mahasiswa, jumlah catatan hadir hari ini, sesi berjalan, izin tertunda, dan grafik tujuh hari. Angka kehadiran menghitung setiap sesi secara terpisah.
+2. Buka **Buat QR Code**, tentukan jadwal di hari yang sama dan biarkan pratinjau terbuka. Jam mengikuti perangkat. QR dan kode enam digit berganti setiap 60 detik saat pratinjau aktif. Gambar unduhan kedaluwarsa bersamaan dengan tampilan. Buka kembali sesi lama untuk mendapat kode baru.
+3. Mahasiswa membuka **Scan QR Code** atau memasukkan kode manual. Setiap mahasiswa hanya dapat hadir sekali per sesi. Waktu selesai tidak termasuk masa berlaku.
+4. Buka **Riwayat** untuk menyaring kehadiran berdasarkan mata kuliah dan bulan. **Notifikasi** menampilkan kehadiran dan keputusan izin bagi mahasiswa, serta pengajuan tertunda bagi admin.
+
+### Batas penggunaan
+
+Aplikasi ini adalah demo lokal. Gunakan data dan kata sandi contoh. Akun, kode sesi, dan catatan disimpan di localStorage dan dapat diubah pengguna perangkat. Gunakan profil browser dan origin yang sama untuk simulasi, misalnya dua tab dengan peran berbeda. Muat ulang mengikuti akun terakhir yang masuk. Tab admin yang ditangguhkan browser dapat berhenti memperbarui kode sampai dibuka kembali.
+
+Belum ada sinkronisasi lintas perangkat atau pengiriman notifikasi di luar aplikasi. Untuk penggunaan kampus, pindahkan autentikasi, otorisasi, waktu, validasi kode, dan pencatatan unik per mahasiswa dan sesi ke server. Kamera memerlukan HTTPS atau localhost dan izin pengguna.
+
+### Pengujian
+
+Jalankan `npm ci`, `npm test` dan `npm run build`. Uji rotasi di pratinjau dengan `npm run preview`. Periksa bahwa kode lama ditolak setelah satu menit dan mahasiswa yang sudah hadir tidak dapat mencatat ulang dengan kode baru.
+
 ## 📋 Prerequisites
 
-- Node.js (v16 atau lebih baru)
+- Node.js 22 atau 24
 - npm atau yarn
 
 ## 🛠️ Instalasi
@@ -55,22 +72,6 @@ yarn install
 
 # Jalankan development server
 yarn dev
-```
-
-### Opsi 3: Jika ada masalah SSL
-
-```bash
-# Nonaktifkan SSL check
-npm config set strict-ssl false
-
-# Clear cache
-npm cache clean --force
-
-# Install ulang
-npm install
-
-# Jalankan development server
-npm run dev
 ```
 
 ## 🔑 Login

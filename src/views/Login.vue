@@ -237,7 +237,7 @@ const handleLogin = async () => {
 
     // Redirect based on role
     if (user.role === "admin") {
-      router.push("/admin/students");
+      router.push("/admin");
     } else {
       router.push("/student/scan");
     }

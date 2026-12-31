@@ -1,222 +1,156 @@
 import { defineStore } from 'pinia'
-import { ref } from 'vue'
+import { ref, onScopeDispose } from 'vue'
+
+export function localDate(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return [now.getFullYear(), pad(now.getMonth() + 1), pad(now.getDate())].join(
+    '-',
+  )
+}
+
+export function sessionState(qr, now = Date.now()) {
+  if (!qr?.isActive) return 'nonaktif'
+  const start = Date.parse(qr.date + 'T' + qr.startTime)
+  const end = Date.parse(qr.date + 'T' + qr.endTime)
+  if (!Number.isFinite(start) || !(end > start)) return 'tidak valid'
+  return now < start ? 'terjadwal' : now >= end ? 'selesai' : 'berlangsung'
+}
+
+const read = (key) => JSON.parse(localStorage.getItem(key) || '[]')
+function save(key, target, rows) {
+  localStorage.setItem(key, JSON.stringify(rows))
+  target.value = rows
+}
+
+// Serialize read-modify-write operations between tabs where Web Locks is available.
+function write(task) {
+  return globalThis.window?.navigator?.locks
+    ? navigator.locks.request('absen-v2', task)
+    : task()
+}
 
 export const useAttendanceStore = defineStore('attendance', () => {
-  const attendances = ref([])
-  const qrCodes = ref([])
-
-  // Load from localStorage
-  const loadFromStorage = () => {
-    const savedAttendances = localStorage.getItem('attendances')
-    const savedQRCodes = localStorage.getItem('qrCodes')
-    
-    if (savedAttendances) {
-      attendances.value = JSON.parse(savedAttendances)
-    }
-    
-    if (savedQRCodes) {
-      qrCodes.value = JSON.parse(savedQRCodes)
-    }
+  const attendances = ref(read('attendances'))
+  const qrCodes = ref(read('qrCodes'))
+  function sync({ key }) {
+    if (!key || key === 'attendances') attendances.value = read('attendances')
+    if (!key || key === 'qrCodes') qrCodes.value = read('qrCodes')
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('storage', sync)
+    onScopeDispose(() => window.removeEventListener('storage', sync))
   }
 
-  loadFromStorage()
-
-  function createQRCode(qrData) {
-    // Generate 6-digit manual code
-    const manualCode = Math.floor(100000 + Math.random() * 900000).toString()
-    
-    const newQR = {
-      id: Date.now(),
-      ...qrData,
-      manualCode, // Add manual code
-      createdAt: new Date().toISOString(),
-      isActive: true
-    }
-
-    qrCodes.value.push(newQR)
-    localStorage.setItem('qrCodes', JSON.stringify(qrCodes.value))
-    
-    console.log('QR Code created with manual code:', manualCode)
-    
-    return newQR
+  function createQRCode(data) {
+    return write(() => {
+      const rows = read('qrCodes')
+      const session = {
+        subject: data.subject.trim(),
+        date: data.date,
+        startTime: data.startTime,
+        endTime: data.endTime,
+        description: data.description || '',
+        id: Math.max(
+          Date.now(),
+          ...rows.map((q) => Number(q.id) + 1).filter(Number.isFinite),
+        ),
+        isActive: true,
+        createdAt: new Date().toISOString(),
+      }
+      if (
+        !session.subject ||
+        !['berlangsung', 'terjadwal'].includes(sessionState(session))
+      )
+        throw new Error('Isi mata kuliah dan pilih jadwal yang belum berakhir.')
+      save('qrCodes', qrCodes, [...rows, session])
+      return session
+    })
   }
 
-  function deactivateQRCode(qrId) {
-    const qrIndex = qrCodes.value.findIndex(q => q.id === qrId)
-    if (qrIndex !== -1) {
-      qrCodes.value[qrIndex].isActive = false
-      localStorage.setItem('qrCodes', JSON.stringify(qrCodes.value))
-    }
+  function update(id, deactivate) {
+    return write(() => {
+      const rows = read('qrCodes')
+      const qr = rows.find((row) => row.id === id)
+      if (!qr?.isActive) return
+      const now = Date.now()
+      if (deactivate) {
+        qr.isActive = false
+        delete qr.token
+        delete qr.manualCode
+        delete qr.expiresAt
+      } else {
+        if (
+          sessionState(qr, now) !== 'berlangsung' ||
+          (qr.token && qr.expiresAt > now)
+        )
+          return
+        const used = new Set(rows.map((row) => row.manualCode))
+        let code
+        do {
+          code = String(
+            100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000),
+          )
+        } while (used.has(code))
+        qr.manualCode = code
+        qr.token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (n) =>
+          n.toString(16).padStart(2, '0'),
+        ).join('')
+        qr.expiresAt = Math.min(
+          now + 60000,
+          Date.parse(qr.date + 'T' + qr.endTime),
+        )
+      }
+      save('qrCodes', qrCodes, rows)
+    })
   }
 
-  function recordAttendance(studentId, qrCodeId) {
-    const qr = qrCodes.value.find(q => q.id === qrCodeId)
-    
-    console.log('=== ATTENDANCE VALIDATION ===')
-    console.log('QR Code:', qr)
-    console.log('Student ID:', studentId)
-    
-    if (!qr || !qr.isActive) {
-      console.error('QR Code not found or inactive')
-      throw new Error('QR Code tidak valid atau sudah tidak aktif')
-    }
-
-    // Validate date and time
-    const now = new Date()
-    console.log('Current time:', now.toISOString())
-    console.log('Current local time:', now.toLocaleString('id-ID'))
-    console.log('Current date string:', now.toDateString())
-    
-    // Parse QR date (format: YYYY-MM-DD)
-    const [qrYear, qrMonth, qrDay] = qr.date.split('-').map(Number)
-    const qrDateOnly = new Date(qrYear, qrMonth - 1, qrDay) // month is 0-indexed
-    
-    // Get today's date (without time)
-    const nowDateOnly = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-    
-    console.log('QR Date (input):', qr.date)
-    console.log('QR Date (parsed):', qrDateOnly.toLocaleDateString('id-ID'))
-    console.log('QR Date (ISO):', qrDateOnly.toISOString())
-    console.log('Today Date:', nowDateOnly.toLocaleDateString('id-ID'))
-    console.log('Today Date (ISO):', nowDateOnly.toISOString())
-    console.log('QR timestamp:', qrDateOnly.getTime())
-    console.log('Today timestamp:', nowDateOnly.getTime())
-    console.log('Difference (ms):', Math.abs(qrDateOnly.getTime() - nowDateOnly.getTime()))
-    
-    // More flexible date comparison (allow same day even with timezone differences)
-    const qrDateStr = `${qrYear}-${String(qrMonth).padStart(2, '0')}-${String(qrDay).padStart(2, '0')}`
-    const nowDateStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
-    
-    console.log('QR Date String:', qrDateStr)
-    console.log('Now Date String:', nowDateStr)
-    
-    // Check if the date matches (using string comparison to avoid timezone issues)
-    if (qrDateStr !== nowDateStr) {
-      console.error('Date mismatch!')
-      console.error('Expected:', qrDateStr)
-      console.error('Got:', nowDateStr)
-      
-      // Calculate difference in days
-      const diffTime = Math.abs(qrDateOnly.getTime() - nowDateOnly.getTime())
-      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-      
-      console.error('Difference:', diffDays, 'days')
-      
-      throw new Error(`QR Code hanya berlaku pada tanggal ${qrDateOnly.toLocaleDateString('id-ID')}`)
-    }
-    
-    console.log('✅ Date validation passed')
-    
-    // Check if current time is within the valid time range
-    const currentTime = now.getHours() * 60 + now.getMinutes()
-    const [startHour, startMinute] = qr.startTime.split(':').map(Number)
-    const [endHour, endMinute] = qr.endTime.split(':').map(Number)
-    const startTimeMinutes = startHour * 60 + startMinute
-    const endTimeMinutes = endHour * 60 + endMinute
-    
-    console.log('Current time (minutes):', currentTime, `(${now.getHours()}:${now.getMinutes()})`)
-    console.log('Start time (minutes):', startTimeMinutes, `(${qr.startTime})`)
-    console.log('End time (minutes):', endTimeMinutes, `(${qr.endTime})`)
-    
-    if (currentTime < startTimeMinutes || currentTime > endTimeMinutes) {
-      console.error('Time out of range!')
-      console.error('Current:', currentTime, 'Range:', startTimeMinutes, '-', endTimeMinutes)
-      throw new Error(`QR Code hanya berlaku pada pukul ${qr.startTime} - ${qr.endTime}`)
-    }
-    
-    console.log('✅ Time validation passed')
-
-    // Check if already attended
-    const existingAttendance = attendances.value.find(
-      a => a.studentId === studentId && a.qrCodeId === qrCodeId
-    )
-
-    if (existingAttendance) {
-      console.error('Already attended!')
-      throw new Error('Anda sudah melakukan absensi untuk sesi ini')
-    }
-    
-    console.log('✅ Duplicate check passed')
-
-    const attendance = {
-      id: Date.now(),
-      studentId,
-      qrCodeId,
-      subject: qr.subject,
-      date: qr.date,
-      timestamp: new Date().toISOString(),
-      status: 'present'
-    }
-
-    attendances.value.push(attendance)
-    localStorage.setItem('attendances', JSON.stringify(attendances.value))
-    
-    console.log('✅ Attendance recorded:', attendance)
-    console.log('=== END VALIDATION ===')
-    
-    return attendance
+  function record(studentId, match) {
+    return write(() => {
+      const now = Date.now()
+      const qr = read('qrCodes').find(
+        (q) =>
+          match(q) &&
+          q.token &&
+          q.expiresAt > now &&
+          sessionState(q, now) === 'berlangsung',
+      )
+      if (!qr)
+        throw new Error(
+          'Kode salah atau kedaluwarsa. Gunakan kode terbaru dari admin.',
+        )
+      if (studentId == null) throw new Error('Silakan masuk kembali.')
+      const rows = read('attendances')
+      if (rows.some((a) => a.studentId === studentId && a.qrCodeId === qr.id))
+        throw new Error('Anda sudah melakukan absensi untuk sesi ini')
+      const item = {
+        id: now,
+        studentId,
+        qrCodeId: qr.id,
+        subject: qr.subject,
+        date: qr.date,
+        timestamp: new Date(now).toISOString(),
+        status: 'present',
+      }
+      save('attendances', attendances, [...rows, item])
+      return item
+    })
   }
-
-  function getAttendancesByStudent(studentId) {
-    return attendances.value.filter(a => a.studentId === studentId)
-  }
-
-  function getAttendancesByQR(qrCodeId) {
-    return attendances.value.filter(a => a.qrCodeId === qrCodeId)
-  }
-
-  function getAllAttendances() {
-    return attendances.value
-  }
-
-  function getActiveQRCodes() {
-    return qrCodes.value.filter(q => q.isActive)
-  }
-  
-  function recordAttendanceByCode(studentId, manualCode) {
-    console.log('=== ATTENDANCE BY MANUAL CODE ===')
-    console.log('Manual Code:', manualCode)
-    console.log('Student ID:', studentId)
-    
-    // Log all QR codes for debugging
-    console.log('All QR Codes:', qrCodes.value)
-    console.log('Active QR Codes:', qrCodes.value.filter(q => q.isActive))
-    
-    // List all manual codes
-    const allCodes = qrCodes.value.map(q => ({
-      code: q.manualCode,
-      subject: q.subject,
-      active: q.isActive,
-      date: q.date
-    }))
-    console.log('All Manual Codes:', allCodes)
-    
-    // Find QR by manual code
-    const qr = qrCodes.value.find(q => q.manualCode === manualCode && q.isActive)
-    
-    if (!qr) {
-      console.error('QR Code not found with manual code:', manualCode)
-      console.error('Available active codes:', qrCodes.value.filter(q => q.isActive).map(q => q.manualCode))
-      throw new Error('Kode tidak valid atau QR Code sudah tidak aktif')
-    }
-    
-    console.log('QR Code found:', qr)
-    
-    // Use the same validation as recordAttendance
-    return recordAttendance(studentId, qr.id)
-  }
-
 
   return {
     attendances,
     qrCodes,
     createQRCode,
-    deactivateQRCode,
-    recordAttendance,
-    recordAttendanceByCode,
-    getAttendancesByStudent,
-    getAttendancesByQR,
-    getAllAttendances,
-    getActiveQRCodes,
+    refreshCode: (id) => update(id, false),
+    deactivateQRCode: (id) => update(id, true),
+    recordAttendance: (studentId, id, token) =>
+      record(studentId, (q) => q.id === id && q.token === token),
+    recordAttendanceByCode: (studentId, code) =>
+      record(studentId, (q) => /^\d{6}$/.test(code) && q.manualCode === code),
+    getAttendancesByStudent: (id) =>
+      attendances.value.filter((a) => a.studentId === id),
+    getAttendancesByQR: (id) =>
+      attendances.value.filter((a) => a.qrCodeId === id),
+    getAllAttendances: () => attendances.value,
+    getActiveQRCodes: () => qrCodes.value.filter((q) => q.isActive),
   }
 })
